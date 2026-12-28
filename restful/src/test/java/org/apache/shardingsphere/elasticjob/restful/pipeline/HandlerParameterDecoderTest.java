@@ -38,6 +38,7 @@ import org.apache.shardingsphere.elasticjob.restful.annotation.RequestBody;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 
+import java.util.Arrays;
 import java.util.Collections;
 
 import static org.hamcrest.CoreMatchers.is;
@@ -50,10 +51,11 @@ class HandlerParameterDecoderTest {
     @BeforeEach
     void setUp() {
         ContextInitializationInboundHandler contextInitializationInboundHandler = new ContextInitializationInboundHandler();
-        HttpRequestDispatcher httpRequestDispatcher = new HttpRequestDispatcher(Collections.singletonList(new DecoderTestController()), false);
+        HttpRequestDispatcher httpRequestDispatcher = new HttpRequestDispatcher(Arrays.asList(new DecoderTestController(), new OptionalParameterTestController()), false);
         HandlerParameterDecoder handlerParameterDecoder = new HandlerParameterDecoder();
         HandleMethodExecutor handleMethodExecutor = new HandleMethodExecutor();
-        channel = new EmbeddedChannel(contextInitializationInboundHandler, httpRequestDispatcher, handlerParameterDecoder, handleMethodExecutor);
+        ExceptionHandling exceptionHandling = new ExceptionHandling(Collections.emptyMap());
+        channel = new EmbeddedChannel(contextInitializationInboundHandler, httpRequestDispatcher, handlerParameterDecoder, handleMethodExecutor, exceptionHandling);
     }
     
     @Test
@@ -73,6 +75,37 @@ class HandlerParameterDecoderTest {
         FullHttpResponse httpResponse = channel.readOutbound();
         assertThat(httpResponse.status().code(), is(200));
         assertThat(new String(ByteBufUtil.getBytes(httpResponse.content())), is("ok"));
+    }
+    
+    @Test
+    void assertDecodeOptionalHeaderWhenAbsent() {
+        assertThat(get("/optional/header", new DefaultHttpHeaders()), is("200 traceId=null"));
+    }
+    
+    @Test
+    void assertDecodeRequiredHeaderWhenAbsent() {
+        assertThat(get("/required/header", new DefaultHttpHeaders()), is("500 Missing header value [X-Trace-Id]."));
+    }
+    
+    @Test
+    void assertDecodeOptionalQueryParametersWhenEmpty() {
+        assertThat(get("/optional/query?keyword=&page=", new DefaultHttpHeaders()), is("200 keyword=,page=null"));
+    }
+    
+    @Test
+    void assertDecodeRequiredQueryParameterWhenEmpty() {
+        assertThat(get("/required/query?page=", new DefaultHttpHeaders()), is("500 Missing query parameter [page]."));
+    }
+    
+    @Test
+    void assertDecodePrimitiveQueryParameterWhenEmpty() {
+        assertThat(get("/primitive/query?page=", new DefaultHttpHeaders()), is("500 Cannot deserialize empty value."));
+    }
+    
+    private String get(final String uri, final HttpHeaders headers) {
+        channel.writeInbound(new DefaultFullHttpRequest(HttpVersion.HTTP_1_1, HttpMethod.GET, uri, Unpooled.EMPTY_BUFFER, headers, new DefaultHttpHeaders()));
+        FullHttpResponse httpResponse = channel.readOutbound();
+        return httpResponse.status().code() + " " + new String(ByteBufUtil.getBytes(httpResponse.content()));
     }
     
     public static class DecoderTestController implements RestfulController {
@@ -112,6 +145,66 @@ class HandlerParameterDecoderTest {
             assertThat(longValue, is(3000L));
             assertThat(doubleValue, is(23.33));
             return "ok";
+        }
+    }
+    
+    public static class OptionalParameterTestController implements RestfulController {
+        
+        /**
+         * A handle method with an optional header.
+         *
+         * @param traceId trace ID from header
+         * @return the decoded trace ID
+         */
+        @Mapping(method = Http.GET, path = "/optional/header")
+        public String optionalHeader(final @Param(source = ParamSource.HEADER, name = "X-Trace-Id", required = false) String traceId) {
+            return "traceId=" + traceId;
+        }
+        
+        /**
+         * A handle method with a required header.
+         *
+         * @param traceId trace ID from header
+         * @return the decoded trace ID
+         */
+        @Mapping(method = Http.GET, path = "/required/header")
+        public String requiredHeader(final @Param(source = ParamSource.HEADER, name = "X-Trace-Id") String traceId) {
+            return "traceId=" + traceId;
+        }
+        
+        /**
+         * A handle method with optional query parameters.
+         *
+         * @param keyword keyword from query
+         * @param page    page from query
+         * @return the decoded parameters
+         */
+        @Mapping(method = Http.GET, path = "/optional/query")
+        public String optionalQuery(final @Param(source = ParamSource.QUERY, name = "keyword", required = false) String keyword,
+                                    final @Param(source = ParamSource.QUERY, name = "page", required = false) Integer page) {
+            return "keyword=" + keyword + ",page=" + page;
+        }
+        
+        /**
+         * A handle method with a required query parameter.
+         *
+         * @param page page from query
+         * @return the decoded page
+         */
+        @Mapping(method = Http.GET, path = "/required/query")
+        public String requiredQuery(final @Param(source = ParamSource.QUERY, name = "page") Integer page) {
+            return "page=" + page;
+        }
+        
+        /**
+         * A handle method with a primitive query parameter.
+         *
+         * @param page page from query
+         * @return the decoded page
+         */
+        @Mapping(method = Http.GET, path = "/primitive/query")
+        public String primitiveQuery(final @Param(source = ParamSource.QUERY, name = "page", required = false) int page) {
+            return "page=" + page;
         }
     }
 }

@@ -102,6 +102,7 @@
 1. Kernel: Fixes the issue that the completed round of a sharding item which returns after its job was shut down is not counted, so the jobs which depend on it may miss the round - [#2831](https://github.com/apache/shardingsphere-elasticjob/issues/2831)
 1. Kernel: Fixes the issue that the nodes of a job are removed from etcd when one of its sharding items returns after the job was shut down - [#2833](https://github.com/apache/shardingsphere-elasticjob/issues/2833)
 1. Build: Fixes the issue that an HTTP job sends an empty sharding context under GraalVM Native Image when the script executor is not on the classpath, as the reachability metadata registered the fields of `ShardingContext` for the script executor only - [#2837](https://github.com/apache/shardingsphere-elasticjob/issues/2837)
+1. RESTFul: Fixes the issue that a `@Param` fails with a `NullPointerException` when its header is absent, or with `Cannot deserialize empty value.` when its value is empty, even if it is declared with `required = false`. The parameter is now `null`, or the empty string for a `String`, and a required parameter fails with the message which names it - [#2755](https://github.com/apache/shardingsphere-elasticjob/issues/2755)
 
 ## 3.0.5
 
